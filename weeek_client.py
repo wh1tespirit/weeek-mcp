@@ -34,3 +34,51 @@ class WeekClient:
         if not data.get("success"):
             raise WeekError(f"Weeek API error {method} {path}: {data.get('errors') or data}")
         return data
+
+    def list_projects(self):
+        return self._request("GET", "/tm/projects")["projects"]
+
+    def list_boards(self, project_id):
+        return self._request("GET", "/tm/boards", params={"projectId": project_id})["boards"]
+
+    def list_columns(self, board_id):
+        return self._request("GET", "/tm/board-columns", params={"boardId": board_id})["boardColumns"]
+
+    def get_task(self, task_id):
+        return self._request("GET", f"/tm/tasks/{task_id}")["task"]
+
+    def me_id(self):
+        if self._me_id is None:
+            members = self._request("GET", "/ws/members")["members"]
+            self._me_id = members[0]["id"]
+        return self._me_id
+
+    def list_tasks(self, project_id, per_page=1000):
+        tasks, offset = [], 0
+        while True:
+            data = self._request("GET", "/tm/tasks",
+                                  params={"projectId": project_id, "perPage": per_page, "offset": offset})
+            batch = data["tasks"]
+            tasks.extend(batch)
+            if not data.get("hasMore") or not batch:
+                break
+            offset += len(batch)
+        return tasks
+
+    def resolve_project(self, project):
+        if isinstance(project, int) or (isinstance(project, str) and project.isdigit()):
+            return int(project)
+        projects = self.list_projects()
+        m = [p for p in projects if p["title"].lower() == str(project).lower()]
+        if not m:
+            raise WeekError(f"Project '{project}' not found. Available: {[p['title'] for p in projects]}")
+        return m[0]["id"]
+
+    def resolve_column(self, board_id, column):
+        if isinstance(column, int) or (isinstance(column, str) and column.isdigit()):
+            return int(column)
+        cols = self.list_columns(board_id)
+        m = [c for c in cols if c["name"].lower() == str(column).lower()]
+        if not m:
+            raise WeekError(f"Column '{column}' not found on board {board_id}. Available: {[c['name'] for c in cols]}")
+        return m[0]["id"]
