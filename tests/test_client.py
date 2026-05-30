@@ -58,3 +58,38 @@ def test_resolve_project_unknown_raises():
     c = make_client(handler)
     with pytest.raises(WeekError):
         c.resolve_project("nope")
+
+def test_create_task_builds_body():
+    captured = {}
+    def handler(req):
+        import json as _j
+        captured.update(_j.loads(req.content))
+        return httpx.Response(200, json={"success": True, "task": {"id": 99}})
+    c = make_client(handler)
+    t = c.create_task(3, 3, 8, "Learn X", description="d", priority=2)
+    assert t["id"] == 99
+    assert captured == {"title": "Learn X", "projectId": 3, "boardId": 3,
+                        "boardColumnId": 8, "type": "action", "description": "d", "priority": 2}
+
+def test_log_time_injects_user_id():
+    captured = {}
+    def handler(req):
+        import json as _j
+        if req.url.path.endswith("/members"):
+            return httpx.Response(200, json={"success": True, "members": [{"id": "U1"}]})
+        captured.update(_j.loads(req.content))
+        return httpx.Response(200, json={"success": True, "data": {"durationSeconds": 900}})
+    c = make_client(handler)
+    res = c.log_time(99, 15, date="2026-05-30", comment="x")
+    assert res["durationSeconds"] == 900
+    assert captured == {"userId": "U1", "duration": 15, "date": "2026-05-30", "comment": "x"}
+
+def test_update_task_drops_none():
+    captured = {}
+    def handler(req):
+        import json as _j
+        captured.update(_j.loads(req.content))
+        return httpx.Response(200, json={"success": True, "task": {"id": 5}})
+    c = make_client(handler)
+    c.update_task(5, title="New", priority=None, boardColumnId=9)
+    assert captured == {"title": "New", "boardColumnId": 9}

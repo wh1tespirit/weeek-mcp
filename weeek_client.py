@@ -82,3 +82,35 @@ class WeekClient:
         if not m:
             raise WeekError(f"Column '{column}' not found on board {board_id}. Available: {[c['name'] for c in cols]}")
         return m[0]["id"]
+
+    def create_task(self, project_id, board_id, board_column_id, title,
+                    description=None, priority=None, due_date=None, tags=None):
+        body = {"title": title, "projectId": project_id, "boardId": board_id,
+                "boardColumnId": board_column_id, "type": "action"}
+        if description is not None:
+            body["description"] = description
+        if priority is not None:
+            body["priority"] = priority
+        if due_date is not None:
+            body["dueDate"] = due_date
+        if tags is not None:
+            body["tags"] = tags
+        return self._request("POST", "/tm/tasks", json=body)["task"]
+
+    def update_task(self, task_id, **fields):
+        body = {k: v for k, v in fields.items() if v is not None}
+        return self._request("PUT", f"/tm/tasks/{task_id}", json=body)["task"]
+
+    def complete_task(self, task_id):
+        return self._request("POST", f"/tm/tasks/{task_id}/complete")
+
+    def delete_task(self, task_id):
+        return self._request("DELETE", f"/tm/tasks/{task_id}")
+
+    def log_time(self, task_id, minutes, date=None, comment=None):
+        body = {"userId": self.me_id(), "duration": minutes}
+        if date is not None:
+            body["date"] = date
+        if comment is not None:
+            body["comment"] = comment
+        return self._request("POST", f"/tm/tasks/{task_id}/time-entries", json=body)["data"]
